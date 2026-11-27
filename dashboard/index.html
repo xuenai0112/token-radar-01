@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Launch Radar — pre-token protocols ranked by fitted implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">◉</div>
+    <div>
+      <h1>Token Launch Radar</h1>
+      <p class="tagline">Pre-token protocols ranked by an implied launch value fitted on the market's own launched protocols — with a costed farm plan for every row.</p>
+    </div>
+  </div>
+  <div class="integrity" id="integrity"></div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="board" class="active">Board</button>
+  <button data-view="live">Already trading</button>
+  <button data-view="model">Model &amp; coverage</button>
+</nav>
+
+<main>
+  <section id="view-board">
+    <div class="controls">
+      <input id="q" type="search" placeholder="Search name or slug…">
+      <select id="f-category"><option value="">All categories</option></select>
+      <select id="f-chain"><option value="">All chains</option></select>
+      <select id="f-verdict">
+        <option value="">All verdicts</option>
+        <option>Farm first</option><option>Worth farming</option>
+        <option>Slow farm</option><option>Watch only</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="f-watch"> Watchlist only</label>
+      <span class="count" id="row-count"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="board">
+        <thead><tr>
+          <th data-sort="rank">#</th><th data-sort="name">Protocol</th>
+          <th data-sort="category">Category</th><th data-sort="tvl_usd" class="num">TVL</th>
+          <th data-sort="change_7d" class="num">7d %</th>
+          <th data-sort="implied_value_usd" class="num">Implied value</th>
+          <th data-sort="usd_per_hour" class="num">Farm $/hour</th>
+          <th data-sort="verdict">Verdict</th>
+        </tr></thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+    <p class="hint">Click a row for its detail view: the value's factors and the full farm plan. Click a column head to sort.</p>
+  </section>
+
+  <section id="view-detail" hidden>
+    <button class="back" id="back">← Back to the board</button>
+    <div id="detail"></div>
+  </section>
+
+  <section id="view-live" hidden>
+    <p class="lede">These protocols already trade, so the radar does not rank them: the market states their value itself. They are the fitting set — the model above is read off their TVLs and market caps. The largest by market cap:</p>
+    <div class="table-wrap">
+      <table id="live-table">
+        <thead><tr><th>Protocol</th><th>Category</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">7d %</th></tr></thead>
+        <tbody id="live-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="view-model" hidden>
+    <div id="model-card"></div>
+    <div id="coverage"></div>
+  </section>
+</main>
+
+<footer>
+  <p>Implied value is this entry's own claim, fitted from the snapshot's figures; it is not a prediction that a token will be issued. Farm verdicts rest on the assumptions stated on the Model &amp; coverage tab. Data: the sealed snapshot named in the strip above.</p>
+</footer>
+
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
