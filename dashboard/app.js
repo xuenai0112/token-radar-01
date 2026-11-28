@@ -112,10 +112,15 @@
       '<tr><td>Growth factor (7d ' + (r.change_7d === null ? 'unreported' : r.change_7d.toFixed(1) + '%') + ')</td><td class="num">× ' + r.growth_multiplier.toFixed(3) + '</td></tr>' +
       '<tr><td>Maturity factor (time with no token)</td><td class="num">× ' + r.maturity_multiplier.toFixed(3) + '</td></tr>' +
       '<tr><td>Effective value / TVL</td><td class="num">' + effMult + '</td></tr></table>' +
-      '<p class="verdict-line">Verdict: ' + pill(r.verdict) + ' <b>$' + r.usd_per_hour.toFixed(2) + '/hour</b>, expected net ' + fmt$(r.expected_net_usd) + ' under the stated assumptions.</p></div>' +
+      '<p class="verdict-line">Verdict: ' + pill(r.verdict) + ' <b>$' + r.usd_per_hour.toFixed(2) + '/hour net of gas</b>, expected net ' + fmt$(r.expected_net_usd) + ' under the stated assumptions.</p></div>' +
       '<div class="card"><h3>Farm plan</h3><ol class="steps">' +
       r.farm_steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') +
-      '</ol></div></div>';
+      '</ol></div></div>' +
+      '<div class="card" style="margin-top:14px"><h3>What could make this row wrong</h3>' +
+      '<p>Pre-token is not a promise: a protocol can run for years and never launch a token, or launch one with no community allocation at all — the plan then returns nothing but the gas it spent. ' +
+      'The implied value is a fitted ranking aid, not a forecast: on held-out protocols the model\'s median error was about 2.5–3.2×, so this row\'s true launch value could land several times higher or lower. ' +
+      'The farm arithmetic assumes a launch places ' + (R.model_card.community_share * 100).toFixed(0) + '% of that value with the community, split among ' + R.model_card.farmers.toLocaleString('en-US') + ' farmers; a smaller allocation, or many more farmers, shrinks every figure in the plan proportionally. ' +
+      'Gas is priced at the stated per-chain planning rates, not live quotes, and the snapshot is frozen at ' + esc(R.as_of) + ' — TVL, growth and the protocol itself may have moved since.</p></div>';
   }
   $('back').addEventListener('click', function () { location.hash = 'view=board'; switchView('board'); });
 
@@ -138,7 +143,8 @@
       return '<tr><td>' + esc(h.name) + '</td><td class="num">' + h.train_size + '</td><td class="num">' + h.test_size + '</td><td class="num">' + h.median_error_pct.toFixed(0) + '%</td><td class="num">' + h.within_2x_pct.toFixed(0) + '%</td></tr>';
     }).join('') + '</table>' +
     '<p>Read the tests honestly: a launch value fitted from TVL alone typically lands within a few times of the market\'s answer, so the board is a ranking with stated factors — not a price list. ' +
-    'Farm verdicts assume a launch places <b>' + (mc.community_share * 100).toFixed(0) + '%</b> of the implied value with the community, shared by <b>' + mc.farmers.toLocaleString('en-US') + '</b> farmers; a plan\'s gas and hours come from the plan itself.</p></div>';
+    'Farm verdicts assume a launch places <b>' + (mc.community_share * 100).toFixed(0) + '%</b> of the implied value with the community, shared by <b>' + mc.farmers.toLocaleString('en-US') + '</b> farmers. ' +
+    'Gas is priced per transaction on the protocol\'s first chain — Ethereum $' + mc.gas_per_tx_usd.Ethereum + ', Tron $' + mc.gas_per_tx_usd.Tron + ', Bitcoin $' + mc.gas_per_tx_usd.Bitcoin + ', BSC $' + mc.gas_per_tx_usd.Binance + ', Solana $' + mc.gas_per_tx_usd.Solana + ', other EVM chains $' + mc.gas_per_tx_usd.l2_default + ', anything else $' + mc.gas_per_tx_usd.other_default + ' — because real fees differ by one to two orders of magnitude between chains, and a plan\'s $/hour verdict is computed on its return <b>net of that gas</b>: a plan whose gas eats its whole expected share reads Watch only.</p></div>';
   $('coverage').innerHTML =
     '<div class="card" style="margin-top:14px"><h3>Coverage — all ' + c.protocols + ' protocols accounted for</h3>' +
     '<table><tr><td>Ranked on the board (records no token, not a product of one that trades)</td><td class="num">' + c.ranked + '</td></tr>' +

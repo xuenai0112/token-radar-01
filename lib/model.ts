@@ -83,6 +83,20 @@ export const FARM_ECON = {
     { min_usd_per_hour: 2, label: 'Slow farm' },
     { min_usd_per_hour: 0, label: 'Watch only' },
   ] as { min_usd_per_hour: number; label: string }[],
+  /**
+   * Gas for one on-chain transaction, priced on the protocol's first chain. Real fees differ by
+   * one to two orders of magnitude between chains, so one flat gas number would misprice every
+   * plan; these are planning rates, stated here and on the dashboard, not live quotes.
+   */
+  gas_per_tx_usd: {
+    Ethereum: 4.5,
+    Tron: 1.2,
+    Bitcoin: 1.5,
+    Binance: 0.25,
+    Solana: 0.05,
+    l2_default: 0.1,
+    other_default: 0.3,
+  },
 };
 
 /** How many live-token protocols the dashboard's Live view carries, by market cap. */
@@ -186,6 +200,7 @@ export interface ModelCard {
   held_out: HeldOutResult[];
   community_share: number;
   farmers: number;
+  gas_per_tx_usd: typeof FARM_ECON.gas_per_tx_usd;
 }
 
 /** How the whole snapshot is accounted for: ranked, live, or set aside with a reason. */
@@ -416,6 +431,56 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
+/** Gas for one transaction on a chain, from the stated planning rates in FARM_ECON. */
+function gasPerTx(chain: string): number {
+  const g = FARM_ECON.gas_per_tx_usd;
+  if (chain === 'Ethereum') return g.Ethereum;
+  if (chain === 'Tron') return g.Tron;
+  if (chain === 'Bitcoin') return g.Bitcoin;
+  if (chain === 'Binance') return g.Binance;
+  if (chain === 'Solana') return g.Solana;
+  if (['Base', 'Arbitrum', 'Polygon', 'Avalanche', 'Mantle', 'zkSync Era', 'World Chain', 'Ink', 'Starknet', 'Berachain', 'Plume Mainnet', 'Morph', 'Fluent', 'Linea'].includes(chain)) return g.l2_default;
+  return g.other_default;
+}
+
+/** The wallet a farmer would actually use on a chain. */
+function walletFor(chain: string): string {
+  if (chain === 'Solana') return 'a fresh Solana wallet (Phantom or Backpack)';
+  if (chain === 'Tron') return 'a fresh Tron wallet (TronLink)';
+  if (chain === 'Bitcoin') return 'a fresh Bitcoin wallet';
+  if (chain === 'Aptos') return 'a fresh Aptos wallet (Petra)';
+  if (chain === 'Sui') return 'a fresh Sui wallet';
+  if (chain === 'Stellar') return 'a fresh Stellar wallet (Lobstr)';
+  return 'a fresh EVM wallet';
+}
+
+/** The block explorer where a claim contract can be checked, for the chains that have a named one. */
+function explorerFor(chain: string): string {
+  const map: Record<string, string> = {
+    Ethereum: 'etherscan.io', Base: 'basescan.org', Arbitrum: 'arbiscan.io', Polygon: 'polygonscan.com',
+    Binance: 'bscscan.com', Avalanche: 'snowtrace.io', Solana: 'solscan.io', Tron: 'tronscan.org',
+    Mantle: 'mantlescan.xyz', 'zkSync Era': 'era.zksync.network', Starknet: 'starkscan.co',
+  };
+  return map[chain] ?? "the chain's block explorer";
+}
+
+/** The weekly qualifying action, written for the protocol's own category, with the minutes it takes. */
+function weeklyFor(p: SnapshotProtocol): { text: string; minutes: number } {
+  const c = (p.category ?? '').toLowerCase();
+  const name = p.name;
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return { text: `Each week, adjust the ${name} position once: supply another $10 of USDC, or repay part of the borrow, so the position shows continuing use.`, minutes: 10 };
+  if (c.includes('dex') || c.includes('yield') || c.includes('leveraged farm')) return { text: `Each week, claim the fees the ${name} pool earned and re-deposit them into the same pool, so the position compounds instead of sitting idle.`, minutes: 15 };
+  if (c.includes('bridge')) return { text: `Each week, bridge $10 back through ${name} in the other direction, so both directions of the route show real use.`, minutes: 10 };
+  if (c.includes('staking') || c.includes('restak')) return { text: `Each week, claim the staking rewards ${name} paid out and restake them, so the staked balance keeps growing.`, minutes: 5 };
+  if (c.includes('perpetual') || c.includes('derivative')) return { text: `Each week, open and close one small hedged trade on ${name}, so the account shows trading activity, not just a deposit.`, minutes: 10 };
+  if (c.includes('prediction')) return { text: `Each week, place one small position in a live ${name} market, so the account settles real outcomes over time.`, minutes: 5 };
+  if (c.includes('curator') || c.includes('allocator')) return { text: `Each week, check the ${name} vault's allocation and top the deposit up by $10, or move $10 to its second vault, so the account is active in more than one snapshot.`, minutes: 10 };
+  if (c.includes('stable')) return { text: `Each week, mint or redeem $10 of the stable asset through ${name}, alternating direction, so both sides of the peg show use.`, minutes: 5 };
+  if (c.includes('rwa')) return { text: `Each week, top up the ${name} yield position by $10, or redeem $10 of it, so the holding period shows continuing activity.`, minutes: 5 };
+  if (c.includes('insurance')) return { text: `Each week, extend the ${name} cover by a small amount or renew it before it lapses, so the policy stays live across snapshots.`, minutes: 5 };
+  return { text: `Each week, make one small deposit or withdrawal of $10 in ${name}, so the account shows continuing use rather than one visit.`, minutes: 10 };
+}
+
 /** A step as one string: its action, then its cost and time, within the gate's 20..600 characters. */
 export function stepText(step: FarmStep): string {
   let s = `${step.text} Cost: ${step.cost}. Time: ${step.time}.`;
@@ -434,28 +499,34 @@ export function farmPlan(p: SnapshotProtocol, age: number | null, implied: numbe
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
   const weeks = Math.max(1, Math.ceil(hold / 7));
-  const gas = (capital >= 150 ? 8 : 4) + 2 * weeks;
-  const hours = round2(0.25 + (weeks * 10) / 60 + 10 / 60);
+  const perTx = gasPerTx(chain);
+  const weekly = weeklyFor(p);
+  // On-chain transactions the plan makes: the setup deposit, one action a week, and the closing claim and withdrawal.
+  const txCount = weeks + 3;
+  const gas = round2(perTx * txCount);
+  const hours = round2((15 + weeks * weekly.minutes + 10) / 60);
   const gross = Math.round((implied * FARM_ECON.community_share) / FARM_ECON.farmers);
-  const net = gross - gas;
-  const perHour = round2(gross / hours);
-  const label = FARM_ECON.verdicts.find((v) => perHour >= v.min_usd_per_hour)?.label ?? 'Watch only';
+  const net = round2(gross - gas);
+  // The verdict prices the farmer's time on the NET return, gas already paid: a plan whose gas
+  // eats its whole expected share is watch-only, however large the gross looks.
+  const perHour = round2(net / hours);
+  const label = net <= 0 ? 'Watch only' : (FARM_ECON.verdicts.find((v) => perHour >= v.min_usd_per_hour)?.label ?? 'Watch only');
   const verdict: FarmVerdict = { label, capital_usd: capital, gas_usd: gas, hours, expected_gross_usd: gross, expected_net_usd: net, usd_per_hour: perHour };
   const steps: FarmStep[] = [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
-      cost: 'under $3 of gas for the first transaction',
+      text: `Set up ${walletFor(chain)} that holds only the funds you plan to farm on ${chain}, and keep its seed phrase offline.`,
+      cost: `about $${perTx} of gas for the first transaction on ${chain}`,
       time: '5 minutes',
     },
     {
       text: actionFor(p, capital, chain),
-      cost: `$${capital} of capital and about $${capital >= 150 ? 8 : 4} of gas`,
+      cost: `$${capital} of capital and about $${perTx} of gas on ${chain}`,
       time: '15 minutes to set up',
     },
     {
-      text: `Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote.`,
-      cost: 'about $2 of gas a week',
-      time: '10 minutes a week',
+      text: weekly.text,
+      cost: `about $${perTx} of gas a week on ${chain}`,
+      time: `${weekly.minutes} minutes a week`,
     },
     {
       text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
@@ -463,12 +534,14 @@ export function farmPlan(p: SnapshotProtocol, age: number | null, implied: numbe
       time: `${hold} days`,
     },
     {
-      text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.`,
+      text: `Before you withdraw, open the protocol's own points or rewards page, check the claim contract on ${explorerFor(chain)}, and claim only from the link the protocol itself publishes.`,
       cost: 'no fee to check, and never pay to claim',
       time: '10 minutes',
     },
     {
-      text: `Verdict: ${label}. Under the stated assumptions (5% of the implied value to the community, 20,000 farmers) this plan's expected gross is $${gross} for about $${gas} of gas and ${hours} hours of your time, about $${perHour} an hour; the $${capital} of capital stays yours and is not a cost.`,
+      text: net > 0
+        ? `Verdict: ${label}. Under the stated assumptions (5% of the implied value to the community, 20,000 farmers, gas priced per transaction on ${chain}) this plan's expected gross is $${gross}; after about $${gas} of gas across ${txCount} transactions the expected net is $${net} for ${hours} hours of your time, about $${perHour} an hour net of gas. The $${capital} of capital stays yours and is not a cost.`
+        : `Verdict: ${label}. Under the stated assumptions (5% of the implied value to the community, 20,000 farmers, gas priced per transaction on ${chain}) this plan's expected gross is $${gross}, which does not cover the roughly $${gas} of gas its ${txCount} transactions cost on ${chain} — the expected net is $${net}. Watch it; farm it only if you expect the terms to improve.`,
       cost: `about $${gas} of gas in all`,
       time: `${hours} hours in all`,
     },
@@ -592,6 +665,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     held_out: validateModel(snapshot),
     community_share: FARM_ECON.community_share,
     farmers: FARM_ECON.farmers,
+    gas_per_tx_usd: FARM_ECON.gas_per_tx_usd,
   };
   const radar: RadarData = {
     as_of: snapshot.as_of,

@@ -51,6 +51,11 @@ is a wrapped, staked, bridged, versioned or exchange product of a token that alr
 Each row's plan states its capital, gas and hours, and a verdict — *Farm first*, *Worth farming*,
 *Slow farm*, *Watch only* — from the expected return per hour under two assumptions printed on the
 dashboard: a launch places 5% of the implied value with the community, shared by 20,000 farmers.
+Gas is priced per transaction on the protocol's first chain (Ethereum $4.50, Tron $1.20, Bitcoin
+$1.50, BSC $0.25, Solana $0.05, other chains $0.10–$0.30), each plan's weekly step is written for
+its own category, and the $/hour verdict is computed net of gas — a plan whose gas eats its whole
+expected share reads *Watch only*. Each protocol's detail page also states what could make its
+row wrong.
 
 ## Run it
 
