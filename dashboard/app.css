@@ -85,3 +85,12 @@ ol.steps li { margin-bottom: 9px; font-size: 13.5px; }
 .verdict-line b { color: var(--accent); }
 footer { padding: 10px 28px 26px; color: var(--muted); font-size: 12.5px; max-width: 900px; }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+
+/* v3 polish: implied-value minibar in board rows, and the fitted-model scatter. */
+.minibar { display: block; height: 3px; margin-top: 4px; background: var(--panel-2); border-radius: 2px; overflow: hidden; }
+.minibar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.scatter { width: 100%; height: auto; display: block; }
+.scatter .grid { stroke: var(--line); stroke-width: 0.6; opacity: 0.55; }
+.scatter .ax { fill: var(--muted); font-size: 10.5px; }
+.scatter .fitline { stroke: var(--amber); stroke-width: 2.2; }
+.scatter .pt { fill: var(--accent); opacity: 0.55; }

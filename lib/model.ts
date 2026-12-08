@@ -226,6 +226,8 @@ export interface RadarData {
   live_size: number;
   rows: RadarRow[];
   live: LiveRow[];
+  /** The fitting set as [log10 TVL, log10 market cap] pairs, so the dashboard can draw the fit it claims. */
+  fit_points: [number, number][];
 }
 
 /** Why the snapshot is not one this model can score. */
@@ -243,6 +245,7 @@ function finite(value: unknown, fallback: number): number {
 }
 
 const round4 = (n: number): number => Math.round(n * 1e4) / 1e4;
+const round3 = (n: number): number => Math.round(n * 1e3) / 1e3;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** A whole day count from `from` to `to`, clamped at zero; null when either date is absent or bad. */
@@ -680,6 +683,9 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     live_size: live.length,
     rows: board.map(radarRow),
     live: liveRows(snapshot),
+    fit_points: live
+      .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0)
+      .map((p) => [round3(Math.log10(p.tvl_usd)), round3(Math.log10(p.mcap_usd!))] as [number, number]),
   };
   return { board, radar };
 }

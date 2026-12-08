@@ -63,16 +63,19 @@
     });
     return rows;
   }
+  var maxLog = -Infinity, minLog = Infinity;
+  R.rows.forEach(function (r) { var l = Math.log10(r.implied_value_usd); if (l > maxLog) maxLog = l; if (l < minLog) minLog = l; });
   function renderBoard() {
     var rows = visibleRows();
     $('row-count').textContent = rows.length + ' of ' + R.rows.length + ' protocols';
     $('board-body').innerHTML = rows.map(function (r) {
+      var barPct = Math.round(8 + 92 * (Math.log10(r.implied_value_usd) - minLog) / (maxLog - minLog));
       return '<tr data-slug="' + esc(r.slug) + '"><td>' + r.rank + '</td>' +
         '<td class="name">' + esc(r.name) + ' <span class="sub">' + esc(r.slug) + '</span></td>' +
         '<td>' + esc(r.category || '—') + '</td>' +
         '<td class="num">' + fmt$(r.tvl_usd) + '</td>' +
         '<td class="num">' + pct(r.change_7d) + '</td>' +
-        '<td class="num"><b>' + fmt$(r.implied_value_usd) + '</b></td>' +
+        '<td class="num"><b>' + fmt$(r.implied_value_usd) + '</b><span class="minibar" title="Bar shows this implied value against the board\'s largest, log scale"><i style="width:' + barPct + '%"></i></span></td>' +
         '<td class="num">$' + r.usd_per_hour.toFixed(2) + '</td>' +
         '<td>' + pill(r.verdict) + '</td></tr>';
     }).join('');
@@ -130,6 +133,41 @@
       '<td class="num">' + fmt$(p.tvl_usd) + '</td><td class="num">' + fmt$(p.mcap_usd) + '</td><td class="num">' + pct(p.change_7d) + '</td></tr>';
   }).join('');
 
+  // The fit, drawn: every protocol the model was fitted on, market cap against TVL on log
+  // scales, with the fitted line through them — the reader can see the fit, not just read it.
+  function powLabel(e) {
+    var m = { 3: '$1K', 4: '$10K', 5: '$100K', 6: '$1M', 7: '$10M', 8: '$100M', 9: '$1B', 10: '$10B', 11: '$100B', 12: '$1T' };
+    return m[e] || ('$10^' + e);
+  }
+  function scatterCard() {
+    var pts = R.fit_points, mc = R.model_card;
+    if (!pts || !pts.length) return '';
+    var W = 680, H = 370, L = 56, B = 36, T = 14, Rt = 14;
+    var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+    var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs));
+    var y0 = Math.floor(Math.min.apply(null, ys)), y1 = Math.ceil(Math.max.apply(null, ys));
+    function X(v) { return (L + (v - x0) / (x1 - x0) * (W - L - Rt)).toFixed(1); }
+    function Y(v) { return (H - B - (v - y0) / (y1 - y0) * (H - B - T)).toFixed(1); }
+    var s = '<div class="card" style="margin-top:14px"><h3>The fit, drawn</h3>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" class="scatter" role="img" aria-label="Scatter of the fitted protocols, market cap against TVL on log scales, with the fitted line">';
+    for (var gx = x0; gx <= x1; gx++) {
+      s += '<line x1="' + X(gx) + '" y1="' + T + '" x2="' + X(gx) + '" y2="' + (H - B) + '" class="grid"/>' +
+        '<text x="' + X(gx) + '" y="' + (H - B + 20) + '" class="ax" text-anchor="middle">' + powLabel(gx) + '</text>';
+    }
+    for (var gy = y0; gy <= y1; gy++) {
+      s += '<line x1="' + L + '" y1="' + Y(gy) + '" x2="' + (W - Rt) + '" y2="' + Y(gy) + '" class="grid"/>' +
+        '<text x="' + (L - 6) + '" y="' + (Number(Y(gy)) + 3) + '" class="ax" text-anchor="end">' + powLabel(gy) + '</text>';
+    }
+    var aL = mc.intercept_a / Math.LN10;
+    s += '<line x1="' + X(x0) + '" y1="' + Y(aL + mc.slope_b * x0) + '" x2="' + X(x1) + '" y2="' + Y(aL + mc.slope_b * x1) + '" class="fitline"/>';
+    pts.forEach(function (p) { s += '<circle cx="' + X(p[0]) + '" cy="' + Y(p[1]) + '" r="2.6" class="pt"/>'; });
+    s += '<text x="' + ((L + W - Rt) / 2) + '" y="' + (H - 2) + '" class="ax" text-anchor="middle">TVL (log scale)</text>' +
+      '<text x="12" y="' + ((T + H - B) / 2) + '" class="ax" text-anchor="middle" transform="rotate(-90 12 ' + ((T + H - B) / 2) + ')">Market cap (log scale)</text></svg>' +
+      '<p>Each dot is one of the <b>' + pts.length + '</b> live-token protocols the model was fitted on; the amber line is the fitted base, <code>log(mcap) = ' + mc.intercept_a.toFixed(3) + ' + ' + mc.slope_b.toFixed(3) + ' × log(TVL)</code>, before category offsets and the growth and maturity factors. ' +
+      'The spread around the line is the honest part: launched values scatter widely around any TVL-only fit, which is why the board is a ranking with stated factors, and why each row\'s detail page shows its own factor breakdown.</p></div>';
+    return s;
+  }
+
   // Model & coverage: the fit, its two held-out tests, the assumptions, and the full accounting.
   var mc = R.model_card;
   $('model-card').innerHTML =
@@ -145,6 +183,7 @@
     '<p>Read the tests honestly: a launch value fitted from TVL alone typically lands within a few times of the market\'s answer, so the board is a ranking with stated factors — not a price list. ' +
     'Farm verdicts assume a launch places <b>' + (mc.community_share * 100).toFixed(0) + '%</b> of the implied value with the community, shared by <b>' + mc.farmers.toLocaleString('en-US') + '</b> farmers. ' +
     'Gas is priced per transaction on the protocol\'s first chain — Ethereum $' + mc.gas_per_tx_usd.Ethereum + ', Tron $' + mc.gas_per_tx_usd.Tron + ', Bitcoin $' + mc.gas_per_tx_usd.Bitcoin + ', BSC $' + mc.gas_per_tx_usd.Binance + ', Solana $' + mc.gas_per_tx_usd.Solana + ', other EVM chains $' + mc.gas_per_tx_usd.l2_default + ', anything else $' + mc.gas_per_tx_usd.other_default + ' — because real fees differ by one to two orders of magnitude between chains, and a plan\'s $/hour verdict is computed on its return <b>net of that gas</b>: a plan whose gas eats its whole expected share reads Watch only.</p></div>';
+  $('model-card').innerHTML += scatterCard();
   $('coverage').innerHTML =
     '<div class="card" style="margin-top:14px"><h3>Coverage — all ' + c.protocols + ' protocols accounted for</h3>' +
     '<table><tr><td>Ranked on the board (records no token, not a product of one that trades)</td><td class="num">' + c.ranked + '</td></tr>' +
