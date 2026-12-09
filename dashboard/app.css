@@ -94,3 +94,5 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-si
 .scatter .ax { fill: var(--muted); font-size: 10.5px; }
 .scatter .fitline { stroke: var(--amber); stroke-width: 2.2; }
 .scatter .pt { fill: var(--accent); opacity: 0.55; }
+.ratio { font-variant-numeric: tabular-nums; color: var(--muted); }
+.ratiobar { width: 64px; margin-left: auto; }

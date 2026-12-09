@@ -226,8 +226,8 @@ export interface RadarData {
   live_size: number;
   rows: RadarRow[];
   live: LiveRow[];
-  /** The fitting set as [log10 TVL, log10 market cap] pairs, so the dashboard can draw the fit it claims. */
-  fit_points: [number, number][];
+  /** The fitting set as [name, log10 TVL, log10 market cap] triples, so the dashboard can draw the fit it claims. */
+  fit_points: [string, number, number][];
 }
 
 /** Why the snapshot is not one this model can score. */
@@ -685,7 +685,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     live: liveRows(snapshot),
     fit_points: live
       .filter((p) => p.mcap_usd !== null && p.mcap_usd > 0 && p.tvl_usd > 0)
-      .map((p) => [round3(Math.log10(p.tvl_usd)), round3(Math.log10(p.mcap_usd!))] as [number, number]),
+      .map((p) => [p.name, round3(Math.log10(p.tvl_usd)), round3(Math.log10(p.mcap_usd!))] as [string, number, number]),
   };
   return { board, radar };
 }

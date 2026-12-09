@@ -63,19 +63,21 @@
     });
     return rows;
   }
-  var maxLog = -Infinity, minLog = Infinity;
-  R.rows.forEach(function (r) { var l = Math.log10(r.implied_value_usd); if (l > maxLog) maxLog = l; if (l < minLog) minLog = l; });
+  var maxRatio = 0;
+  R.rows.forEach(function (r) { var e = r.implied_value_usd / r.tvl_usd; if (e > maxRatio) maxRatio = e; });
   function renderBoard() {
     var rows = visibleRows();
     $('row-count').textContent = rows.length + ' of ' + R.rows.length + ' protocols';
     $('board-body').innerHTML = rows.map(function (r) {
-      var barPct = Math.round(8 + 92 * (Math.log10(r.implied_value_usd) - minLog) / (maxLog - minLog));
+      var eff = r.implied_value_usd / r.tvl_usd;
+      var barPct = Math.max(3, Math.round(Math.sqrt(eff / maxRatio) * 100));
       return '<tr data-slug="' + esc(r.slug) + '"><td>' + r.rank + '</td>' +
         '<td class="name">' + esc(r.name) + ' <span class="sub">' + esc(r.slug) + '</span></td>' +
         '<td>' + esc(r.category || '—') + '</td>' +
         '<td class="num">' + fmt$(r.tvl_usd) + '</td>' +
         '<td class="num">' + pct(r.change_7d) + '</td>' +
-        '<td class="num"><b>' + fmt$(r.implied_value_usd) + '</b><span class="minibar" title="Bar shows this implied value against the board\'s largest, log scale"><i style="width:' + barPct + '%"></i></span></td>' +
+        '<td class="num"><b>' + fmt$(r.implied_value_usd) + '</b></td>' +
+        '<td class="num"><span class="ratio">×' + eff.toFixed(2) + '</span><span class="minibar ratiobar"><i style="width:' + barPct + '%"></i></span></td>' +
         '<td class="num">$' + r.usd_per_hour.toFixed(2) + '</td>' +
         '<td>' + pill(r.verdict) + '</td></tr>';
     }).join('');
@@ -143,7 +145,7 @@
     var pts = R.fit_points, mc = R.model_card;
     if (!pts || !pts.length) return '';
     var W = 680, H = 370, L = 56, B = 36, T = 14, Rt = 14;
-    var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; });
+    var xs = pts.map(function (p) { return p[1]; }), ys = pts.map(function (p) { return p[2]; });
     var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs));
     var y0 = Math.floor(Math.min.apply(null, ys)), y1 = Math.ceil(Math.max.apply(null, ys));
     function X(v) { return (L + (v - x0) / (x1 - x0) * (W - L - Rt)).toFixed(1); }
@@ -160,7 +162,7 @@
     }
     var aL = mc.intercept_a / Math.LN10;
     s += '<line x1="' + X(x0) + '" y1="' + Y(aL + mc.slope_b * x0) + '" x2="' + X(x1) + '" y2="' + Y(aL + mc.slope_b * x1) + '" class="fitline"/>';
-    pts.forEach(function (p) { s += '<circle cx="' + X(p[0]) + '" cy="' + Y(p[1]) + '" r="2.6" class="pt"/>'; });
+    pts.forEach(function (p) { s += '<circle cx="' + X(p[1]) + '" cy="' + Y(p[2]) + '" r="2.6" class="pt"><title>' + esc(p[0]) + '</title></circle>'; });
     s += '<text x="' + ((L + W - Rt) / 2) + '" y="' + (H - 2) + '" class="ax" text-anchor="middle">TVL (log scale)</text>' +
       '<text x="12" y="' + ((T + H - B) / 2) + '" class="ax" text-anchor="middle" transform="rotate(-90 12 ' + ((T + H - B) / 2) + ')">Market cap (log scale)</text></svg>' +
       '<p>Each dot is one of the <b>' + pts.length + '</b> live-token protocols the model was fitted on; the amber line is the fitted base, <code>log(mcap) = ' + mc.intercept_a.toFixed(3) + ' + ' + mc.slope_b.toFixed(3) + ' × log(TVL)</code>, before category offsets and the growth and maturity factors. ' +
